@@ -2,7 +2,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs/promises');
 const path = require('node:path');
 const sharp = require('sharp');
-module.exports = async function ({ call, cookie, base, directory, companyId, other, villa, booking }) {
+module.exports = async function ({ call, cookie, directory, companyId, other, villa, booking }) {
   const api = (name, body, role = 'ADMIN', company = companyId) => call(`/api/panel/workspace/${name}`, body, 'POST', cookie(role, company));
   const staffId = `test-CONTENT-${companyId}`, ownerId = `test-OWNER-${companyId}`;
   const stripScripts = html => html.replace(/<script\b[^>]*>[\s\S]*?<\/script>/gi, '');
@@ -77,7 +77,7 @@ module.exports = async function ({ call, cookie, base, directory, companyId, oth
 
   response = await api('publication', { companyId, version: 0, required: ['license', 'licensePdf'] });
   assert.equal(response.status, 200, response.text); const policy = response.json.result;
-  const rows = await readVillas(); const original = rows.find(v => v.id === villa.id);
+  const rows = await readVillas();
   await fs.writeFile(path.join(directory, 'demo-villas.json'), JSON.stringify(rows.map(v => v.id === villa.id ? { ...v, tourismLicenseNumber: '', tourismLicensePdfUrl: undefined, status: 'PAUSED' } : v)));
   response = await call(`/api/demo/villas/${villa.slug}`, { status: 'ACTIVE' }, 'PATCH', cookie('STAFF'));
   assert.equal(response.status, 400, response.text); assert.match(response.text, /Eksik alanlar/);

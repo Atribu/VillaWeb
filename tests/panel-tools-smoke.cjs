@@ -2,7 +2,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs/promises');
 const path = require('node:path');
 
-module.exports = async function ({ call, cookie, base, directory, companyId, other, villa, booking }) {
+module.exports = async function ({ call, cookie, base, directory, other, villa, booking }) {
   const readVillas = async () => JSON.parse(await fs.readFile(path.join(directory, 'demo-villas.json'), 'utf8'));
   let original = (await readVillas()).find(item => item.id === villa.id);
   // Isolated fixtures only; gallery tests need three distinct existing images.

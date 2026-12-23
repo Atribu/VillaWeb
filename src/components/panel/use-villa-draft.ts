@@ -1,5 +1,5 @@
 "use client";
-import { useEffect, useEffectEvent, useRef, useState, type RefObject } from "react";
+import { useCallback, useEffect, useRef, useState, type RefObject } from "react";
 import { parseVillaDraft, type VillaDraft } from "@/lib/villa-draft";
 
 function readFields(form: HTMLFormElement) {
@@ -12,6 +12,7 @@ function readFields(form: HTMLFormElement) {
 
 export function useVillaDraft(form: RefObject<HTMLFormElement | null>, storageKey: string, hasFiles: boolean, onRestore: () => void) {
   const [available, setAvailable] = useState<VillaDraft | null>(null);
+  const [baselineChanged, setBaselineChanged] = useState(false);
   const [message, setMessage] = useState("");
   const baseline = useRef("");
   const latestFields = useRef<Record<string, string[]> | null>(null);
@@ -19,8 +20,10 @@ export function useVillaDraft(form: RefObject<HTMLFormElement | null>, storageKe
   const enabled = useRef(false);
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const files = useRef(hasFiles);
-  files.current = hasFiles;
-  const flush = useEffectEvent(() => {
+  useEffect(() => {
+    files.current = hasFiles;
+  }, [hasFiles]);
+  const flush = useCallback(() => {
     if (!enabled.current || !latestFields.current) return;
     try {
       if (localStorage.getItem(storageKey) !== lastStored.current) {
@@ -33,30 +36,41 @@ export function useVillaDraft(form: RefObject<HTMLFormElement | null>, storageKe
       lastStored.current = raw;
       setMessage("Taslak bu tarayıcıda saklandı. Yayındaki kayıt değişmedi.");
     } catch { setMessage("Tarayıcı taslağı saklayamadı. Sayfadan ayrılmadan kaydedin."); }
-  });
+  }, [storageKey]);
   useEffect(() => {
     if (!form.current) return;
-    baseline.current = JSON.stringify(readFields(form.current));
+    const currentBaseline = JSON.stringify(readFields(form.current));
+    baseline.current = currentBaseline;
+    let cancelled = false;
     try {
       const raw = localStorage.getItem(storageKey);
       const draft = parseVillaDraft(raw);
       lastStored.current = draft ? raw : null;
-      setAvailable(draft);
       if (raw && !draft) localStorage.removeItem(storageKey);
-    } catch { setMessage("Tarayıcı taslak depolaması kullanılamıyor."); }
+      queueMicrotask(() => {
+        if (cancelled) return;
+        setAvailable(draft);
+        setBaselineChanged(Boolean(draft && draft.baseline !== currentBaseline));
+      });
+    } catch {
+      queueMicrotask(() => {
+        if (!cancelled) setMessage("Tarayıcı taslak depolaması kullanılamıyor.");
+      });
+    }
     const save = () => flush();
     const visibility = () => { if (document.visibilityState === "hidden") flush(); };
     window.addEventListener("pagehide", save);
     window.addEventListener("beforeunload", save);
     document.addEventListener("visibilitychange", visibility);
     return () => {
+      cancelled = true;
       flush();
       if (timer.current) clearTimeout(timer.current);
       window.removeEventListener("pagehide", save);
       window.removeEventListener("beforeunload", save);
       document.removeEventListener("visibilitychange", visibility);
     };
-  }, [form, storageKey]);
+  }, [flush, form, storageKey]);
   function schedule() {
     // Do not overwrite a recoverable draft before the user chooses restore or discard.
     if (available) return;
@@ -64,7 +78,7 @@ export function useVillaDraft(form: RefObject<HTMLFormElement | null>, storageKe
     latestFields.current = readFields(form.current);
     enabled.current = true;
     if (timer.current) clearTimeout(timer.current);
-    timer.current = setTimeout(() => flush(), 500);
+    timer.current = setTimeout(flush, 500);
   }
   function clear() {
     enabled.current = false;
@@ -75,6 +89,7 @@ export function useVillaDraft(form: RefObject<HTMLFormElement | null>, storageKe
       else setMessage("Başka sekmede değişen taslak korunmuştur.");
     } catch { setMessage("Tarayıcı taslağı silinemedi."); }
     setAvailable(null);
+    setBaselineChanged(false);
   }
   function restore() {
     if (!available || !form.current) return;
@@ -88,8 +103,9 @@ export function useVillaDraft(form: RefObject<HTMLFormElement | null>, storageKe
     enabled.current = true;
     latestFields.current = readFields(form.current);
     setAvailable(null);
+    setBaselineChanged(false);
     setMessage("Taslak geri yüklendi. Fotoğraf ve PDF dosyalarını yeniden seçin; ardından kontrol edip kaydedin.");
     onRestore();
   }
-  return { available, message, baselineChanged: Boolean(available && available.baseline !== baseline.current), schedule, clear, restore };
+  return { available, message, baselineChanged, schedule, clear, restore };
 }

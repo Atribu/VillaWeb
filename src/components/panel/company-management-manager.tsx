@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { getDemoCompanySiteHref, type DemoCompanyRecord, type DemoCompanyStatus } from "@/lib/demo-companies";
@@ -161,14 +161,6 @@ export function CompanyManagementManager({
     buildUserDrafts(users),
   );
 
-  useEffect(() => {
-    setCompanyDrafts(buildCompanyDrafts(companies));
-  }, [companies]);
-
-  useEffect(() => {
-    setUserDrafts(buildUserDrafts(users));
-  }, [users]);
-
   async function createCompany() {
     setIsCreating(true);
     setMessage("");
@@ -201,7 +193,10 @@ export function CompanyManagementManager({
   }
 
   async function updateCompany(companyId: string) {
-    const draft = companyDrafts[companyId];
+    const company = companies.find((item) => item.id === companyId);
+    const draft = companyDrafts[companyId] ?? (
+      company ? buildCompanyDrafts([company])[companyId] : undefined
+    );
 
     if (!draft) {
       return;
@@ -217,7 +212,7 @@ export function CompanyManagementManager({
         body: JSON.stringify(draft),
       });
 
-      const data = (await response.json()) as { error?: string };
+      const data = (await response.json()) as { company?: DemoCompanyRecord; error?: string };
 
       if (!response.ok) {
         setMessageTone("error");
@@ -225,6 +220,12 @@ export function CompanyManagementManager({
         return;
       }
 
+      if (data.company) {
+        setCompanyDrafts((current) => ({
+          ...current,
+          [companyId]: buildCompanyDrafts([data.company!])[companyId],
+        }));
+      }
       setMessageTone("success");
       setMessage("Firma bilgileri kaydedildi.");
       router.refresh();
@@ -237,7 +238,10 @@ export function CompanyManagementManager({
   }
 
   async function updateUser(userId: string) {
-    const draft = userDrafts[userId];
+    const user = users.find((item) => item.id === userId);
+    const draft = userDrafts[userId] ?? (
+      user ? buildUserDrafts([user])[userId] : undefined
+    );
 
     if (!draft) {
       return;
@@ -253,7 +257,7 @@ export function CompanyManagementManager({
         body: JSON.stringify(draft),
       });
 
-      const data = (await response.json()) as { error?: string };
+      const data = (await response.json()) as { error?: string; user?: DemoTeamUserRecord };
 
       if (!response.ok) {
         setMessageTone("error");
@@ -261,6 +265,12 @@ export function CompanyManagementManager({
         return;
       }
 
+      if (data.user) {
+        setUserDrafts((current) => ({
+          ...current,
+          [userId]: buildUserDrafts([data.user!])[userId],
+        }));
+      }
       setMessageTone("success");
       setMessage("Firma kullanicisi guncellendi.");
       router.refresh();
@@ -414,7 +424,7 @@ export function CompanyManagementManager({
 
       <div className="space-y-6">
         {companies.map((company) => {
-          const draft = companyDrafts[company.id];
+          const draft = companyDrafts[company.id] ?? buildCompanyDrafts([company])[company.id];
           const companyUsers = users
             .filter((user) => user.companyId === company.id)
             .sort((left, right) => left.fullName.localeCompare(right.fullName));
@@ -656,7 +666,7 @@ export function CompanyManagementManager({
                 ) : (
                   <div className="mt-5 space-y-4">
                     {companyUsers.map((user) => {
-                      const userDraft = userDrafts[user.id];
+                      const userDraft = userDrafts[user.id] ?? buildUserDrafts([user])[user.id];
 
                       if (!userDraft) {
                         return null;

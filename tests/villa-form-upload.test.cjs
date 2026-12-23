@@ -5,14 +5,14 @@ const { uploadVillaForm } = loadTs('src/lib/villa-form-upload.ts');
 
 function mockRequest(t) {
   const previous = global.XMLHttpRequest;
-  let request;
+  const requests = [];
   global.XMLHttpRequest = class {
-    constructor() { this.upload = {}; request = this; }
+    constructor() { this.upload = {}; requests.push(this); }
     open(method, url) { this.method = method; this.url = url; }
     send(body) { this.body = body; }
   };
   t.after(() => { if (previous) global.XMLHttpRequest = previous; else delete global.XMLHttpRequest; });
-  return () => request;
+  return () => requests.at(-1);
 }
 
 test('multipart upload preserves fields and reports actual byte progress', async (t) => {
